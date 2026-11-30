@@ -89,9 +89,9 @@ print("Cm =", problem.get_val("analysis.cm")[0])
 ```
 
 ```output
-Cl = 0.42840697
-Cd = 0.00723560
-Cm = 0.00581315
+Cl = 0.42837376
+Cd = 0.00724098
+Cm = 0.00581748
 ```
 
 ## Checklist for coordinates

@@ -45,9 +45,9 @@ for name, (upper, lower) in cases.items():
 ```
 
 ```output
-thin      Cl=0.21032 Cd=0.00533
-baseline  Cl=0.20489 Cd=0.00565
-cambered  Cl=0.27794 Cd=0.00574
+thin      Cl=0.21031 Cd=0.00533
+baseline  Cl=0.20488 Cd=0.00566
+cambered  Cl=0.27793 Cd=0.00574
 ```
 
 Keep coefficients non-negative: then the upper surface can't cross the
