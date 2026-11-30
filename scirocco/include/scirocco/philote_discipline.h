@@ -64,6 +64,10 @@ namespace scirocco {
  * - `naca` (string): NACA digit string (e.g., "2412")
  * - `coordinates` (dict): Airfoil coordinates {x: [...], z: [...]}
  * - `npanel` (int): Number of panels (default 199)
+ * - `warm_start` (bool): Start each viscous solve from the last (default
+ *   false)
+ * - `cf_laminar_floor` (bool): Param::cf_laminar_floor (default true);
+ *   false gives mfoil's skin-friction closure
  *
  * One of `naca` or `coordinates` must be provided.
  *
@@ -98,6 +102,7 @@ class SiroccoDiscipline : public philote::ExplicitDiscipline {
     int npanel_ = 199;
     int nnodes_ = 0;
     bool warm_start_ = false;
+    bool cf_laminar_floor_ = true;
 
 #ifdef SCIROCCO_HDF5
     std::unique_ptr<Hdf5Writer> hdf5_writer_;

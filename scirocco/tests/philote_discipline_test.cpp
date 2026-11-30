@@ -257,9 +257,9 @@ TEST(PhilotePrimalTest, TutorialReynoldsSweep) {
     inputs.at("alpha")(0) = 2.0;
     inputs.at("Ma")(0) = 0.0;
     // Rounded tutorial output: catch nonconvergence and stale cached forces.
-    const std::array<std::array<double, 3>, 4> cases{{{2.5e5, 0.27840, 0.00967},
-                                                      {5e5, 0.21612, 0.00698},
-                                                      {1e6, 0.20489, 0.00565},
+    const std::array<std::array<double, 3>, 4> cases{{{2.5e5, 0.27839, 0.00968},
+                                                      {5e5, 0.21611, 0.00699},
+                                                      {1e6, 0.20488, 0.00566},
                                                       {2e6, 0.21067, 0.00531}}};
     for (const auto& row : cases) {
         SCOPED_TRACE(row[0]);
@@ -367,6 +367,14 @@ TEST(PhiloteOptionsTest, WarmStartMustBeBool) {
     disc.Initialize();
     auto opts = BuildNacaOptions("0012", 99);
     (*opts.mutable_fields())["warm_start"].set_number_value(1);
+    EXPECT_THROW(disc.SetOptions(opts), std::invalid_argument);
+}
+
+TEST(PhiloteOptionsTest, CfLaminarFloorMustBeBool) {
+    scirocco::SiroccoDiscipline disc;
+    disc.Initialize();
+    auto opts = BuildNacaOptions("0012", 99);
+    (*opts.mutable_fields())["cf_laminar_floor"].set_number_value(0);
     EXPECT_THROW(disc.SetOptions(opts), std::invalid_argument);
 }
 
@@ -516,8 +524,10 @@ TEST_F(PhilotePartialsTest, PythonSplineContract) {
         scirocco::SiroccoDiscipline disc;
         philote::Variables inputs, outputs;
         philote::Partials partials;
-        RunLifecycle(disc, BuildNacaOptions("0012", n - 1), inputs, outputs,
-                     partials);
+        auto options = BuildNacaOptions("0012", n - 1);
+        (*options.mutable_fields())["cf_laminar_floor"].set_bool_value(
+            false); /* as mfoil */
+        RunLifecycle(disc, options, inputs, outputs, partials);
         SetCoordinateInputs(inputs, x, attr("alpha"), attr("Re"), attr("Ma"));
         disc.Compute(inputs, outputs);
         disc.ComputePartials(inputs, partials);

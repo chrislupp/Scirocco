@@ -28,6 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   match complex-step references. `GetCfBase` returns the skin friction
   without the floor. Both transition models use the floor;
   `TransitionModel::Captured` needs it for the same trips.
+- `scirocco_server`: the `cf_laminar_floor` option (default true) sets
+  `Param::cf_laminar_floor` for the analysis discipline; `false` gives
+  mfoil's skin-friction closure.
 - `fauXFOIL`: `VPAR`'s `XTR` sets the trips. Polar files record them and
   the iteration report shows `forced` transition at the trip.
 - Validation: NACA 0012 drag at Re = 6e6 with transition tripped at 5%

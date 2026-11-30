@@ -57,6 +57,7 @@ void SiroccoDiscipline::SetOptions(const google::protobuf::Struct& options) {
     solver_.reset();
     nnodes_ = 0;
     warm_start_ = false;
+    cf_laminar_floor_ = true;
     const auto& fields = options.fields();
     if ((fields.count("naca") && !fields.at("naca").has_string_value()) ||
         (fields.count("coordinates") &&
@@ -73,6 +74,11 @@ void SiroccoDiscipline::SetOptions(const google::protobuf::Struct& options) {
         if (!fields.at("warm_start").has_bool_value())
             throw std::invalid_argument("warm_start must be a bool");
         warm_start_ = fields.at("warm_start").bool_value();
+    }
+    if (fields.count("cf_laminar_floor")) {
+        if (!fields.at("cf_laminar_floor").has_bool_value())
+            throw std::invalid_argument("cf_laminar_floor must be a bool");
+        cf_laminar_floor_ = fields.at("cf_laminar_floor").bool_value();
     }
 
     bool has_naca =
@@ -185,6 +191,7 @@ void SiroccoDiscipline::Compute(const philote::Variables& inputs,
     solver_->SetOper(alpha, -1.0, Re, Ma);
     /* Off by default, so the same inputs always give the same outputs. */
     state.param.warm_start = warm_start_;
+    state.param.cf_laminar_floor = cf_laminar_floor_;
     if (!solver_->Solve()) {
         throw std::runtime_error("Scirocco analysis did not converge");
     }
