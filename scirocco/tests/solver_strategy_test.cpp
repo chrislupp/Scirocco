@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -979,4 +980,57 @@ TEST(Compressibility, IncompressibleHasNoMach) {
     EXPECT_EQ(foil.GetMachMax(), 0.0);
     EXPECT_FALSE(foil.IsSupersonic());
     EXPECT_TRUE(foil.IsCompressibilityValid());
+}
+
+/* Lift-target inviscid solves go through the same check. */
+TEST(Compressibility, LiftTargetPastLimitFails) {
+    Scirocco foil("0012", 160);
+    foil.SetOper(0.0, 0.3, 0.0, 0.7);
+    ASSERT_TRUE(foil.Solve());
+    EXPECT_NEAR(foil.GetCl(), 0.3, 1e-8);
+    EXPECT_TRUE(foil.IsSupersonic());
+    EXPECT_TRUE(foil.IsCompressibilityValid());
+
+    foil.SetOper(0.0, 1.0, 0.0, 0.7);
+    EXPECT_FALSE(foil.Solve());
+    EXPECT_FALSE(foil.IsCompressibilityValid());
+}
+
+/* Far past the limit the Kármán–Tsien denominator turns negative at some
+ * nodes, where cp changes sign. */
+TEST(Compressibility, NegativeDenominatorIsInvalid) {
+    Scirocco foil("0012", 160);
+    foil.SetOper(6.0, -1.0, 0.0, 0.9);
+    EXPECT_FALSE(foil.Solve());
+    const FoilState& state = foil.GetState();
+    const double b = state.param.KTb;
+    const double l = state.param.KTl;
+    const VectorXd ue = GetUeInv(state);
+    int negative = 0;
+    for (int i = 0; i < state.foil.N; ++i)
+        if (b + l * (1.0 + b) * 0.5 * (1.0 - ue(i) * ue(i)) <= 0.0) ++negative;
+    EXPECT_GT(negative, 0);
+    EXPECT_FALSE(foil.IsCompressibilityValid());
+    EXPECT_TRUE(std::isinf(foil.GetMachMax()));
+}
+
+/* With verb >= 1 Solve() says why a point is flagged or fails. */
+TEST(Compressibility, VerboseSolveReportsSurfaceSpeed) {
+    Scirocco foil("0012", 160);
+    foil.GetState().param.verb = 1;
+    foil.SetOper(2.0, -1.0, 0.0, 0.7);
+    testing::internal::CaptureStdout();
+    ASSERT_TRUE(foil.Solve());
+    const std::string supersonic = testing::internal::GetCapturedStdout();
+    EXPECT_NE(supersonic.find("locally supersonic flow, peak Mach"),
+              std::string::npos)
+        << supersonic;
+
+    foil.SetOper(6.0, -1.0, 0.0, 0.7);
+    testing::internal::CaptureStdout();
+    EXPECT_FALSE(foil.Solve());
+    const std::string invalid = testing::internal::GetCapturedStdout();
+    EXPECT_NE(invalid.find("past the limit of the Karman-Tsien correction"),
+              std::string::npos)
+        << invalid;
 }
