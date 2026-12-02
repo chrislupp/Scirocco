@@ -277,6 +277,35 @@ TEST_F(FauxfoilTest, ParametersLockedWhileAccumulating) {
                     " * Cannot change its parameters in midstream.\n"));
 }
 
+/* Locally supersonic flow is reported with its peak Mach number; past the
+ * limit of the Karman-Tsien correction the point fails and is not added to
+ * the polar. */
+TEST_F(FauxfoilTest, WarnsAboutSupersonicSurfaceFlow) {
+    const std::string subsonic =
+        Run("naca 0012\noper\nmach 0.3\nalfa 2\n\nquit\n");
+    EXPECT_FALSE(Has(subsonic, "Supersonic"));
+    EXPECT_FALSE(Has(subsonic, "Compressibility corrections invalid"));
+
+    const std::string inviscid =
+        Run("naca 0012\noper\nmach 0.7\npacc\npolar.txt\n\nalfa 2\nalfa 6\n"
+            "\nquit\n");
+    EXPECT_TRUE(Has(inviscid,
+                    "\n Supersonic flow on the surface: peak Mach =  1.236\n"
+                    " Shocks are not modeled; treat the result as "
+                    "approximate.\n"));
+    EXPECT_TRUE(Has(inviscid,
+                    "\n CPCALC: Local speed too large. Compressibility "
+                    "corrections invalid.\n"));
+    EXPECT_FALSE(Has(inviscid, "CL target not reached"));
+    /* Header plus the alpha 2 point only */
+    EXPECT_EQ(Lines("polar.txt").size(), 13u);
+
+    const std::string viscous =
+        Run("naca 0012\noper\nvisc 1e6\nmach 0.7\nalfa 6\n\nquit\n");
+    EXPECT_TRUE(Has(viscous, "Compressibility corrections invalid."));
+    EXPECT_TRUE(Has(viscous, "VISCAL:  Convergence failed"));
+}
+
 /* ---------------------------------------------------------------------- */
 /* Plots                                                                   */
 /* ---------------------------------------------------------------------- */

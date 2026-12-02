@@ -253,6 +253,12 @@ sets `niglob`.
   node count (`PPAR N`, default 160) can be changed. As in XFOIL, `LOAD`
   uses the file's points directly as panel nodes, so run `PANE` after
   loading a coarse file.
+- **Supersonic flow.** After each point fauXFOIL prints the peak surface
+  Mach number when the flow is locally supersonic. When the speed is past
+  the limit of the Kármán–Tsien correction it prints `CPCALC: Local speed
+  too large. Compressibility corrections invalid.` and the point fails
+  instead of returning a result (see
+  [Compressibility](../concepts/compressibility#supersonic-surface-flow)).
 - **One Ncrit.** Scirocco uses one Ncrit for both surfaces.
 - **Polar types.** Only type 1 (fixed Mach and Reynolds number).
 - **No polar dump files.** XFOIL's binary dump files are not written.

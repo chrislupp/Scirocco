@@ -67,6 +67,25 @@ void ValidateResults(const FoilState& state) {
         throw std::runtime_error(
             "Scirocco solution contains nonfinite results");
 }
+
+/* A converged solution past the limit of the Kármán–Tsien correction
+ * (CalcForce sets post.compressibility_valid) is not a solution: report it
+ * as not converged. Locally supersonic flow is only reported. */
+void CheckSurfaceSpeed(FoilState& state) {
+    if (!state.post.compressibility_valid) {
+        state.glob.conv = false;
+        state.glob.coupled_factorization.reset();
+        if (state.param.verb >= 1)
+            std::cout << "Scirocco::Solve: surface speed is past the limit of "
+                         "the Karman-Tsien correction (cp_min = "
+                      << state.post.cp_min << "); no valid solution\n";
+    } else if (state.post.supersonic && state.param.verb >= 1) {
+        std::cout << "Scirocco::Solve: warning: locally supersonic flow, "
+                     "peak Mach "
+                  << state.post.mach_max
+                  << "; the Karman-Tsien correction does not model shocks\n";
+    }
+}
 }  // namespace
 
 Scirocco::Scirocco(const std::string& naca, int npanel) {
@@ -173,7 +192,8 @@ bool Scirocco::Solve() {
                 state_.param.niglob = std::min(niglob, kWarmIterations);
                 try {
                     SolveViscous(state_);
-                    solved = state_.glob.conv;
+                    solved =
+                        state_.glob.conv && state_.post.compressibility_valid;
                 } catch (const std::exception&) {
                     solved = false;
                 }
@@ -182,6 +202,7 @@ bool Scirocco::Solve() {
                 if (!solved) state_ = std::move(cold);
             }
             if (!solved) SolveViscous(state_);
+            if (state_.glob.conv) CheckSurfaceSpeed(state_);
             if (state_.glob.conv) {
                 ValidateResults(state_);
                 warm_U_ = state_.glob.U;
@@ -194,30 +215,32 @@ bool Scirocco::Solve() {
             SolveInviscid(state_);
             CalcForce(state_);
             ValidateResults(state_);
-            if (state_.oper.givencl) {
-                state_.glob.conv = false;
-                for (int iteration = 0; iteration < state_.param.niglob;
-                     ++iteration) {
-                    const double residual = state_.post.cl - state_.oper.cltgt;
-                    if (std::abs(residual) < state_.param.rtol) {
-                        state_.glob.conv = true;
-                        return true;
-                    }
-                    CalcForceLin(state_);
-                    Sensitivity slope;
-                    AlphaSensitivities(state_, slope);
-                    if (!std::isfinite(slope.dcl_dalpha) ||
-                        std::abs(slope.dcl_dalpha) < 1e-10)
-                        return false;
-                    state_.oper.alpha -=
-                        std::clamp(residual / slope.dcl_dalpha, -2.0, 2.0);
-                    BuildGamma(state_, state_.oper.alpha);
-                    CalcForce(state_);
-                    ValidateResults(state_);
-                }
-                return false;
+            if (!state_.oper.givencl) {
+                CheckSurfaceSpeed(state_);
+                return state_.glob.conv;
             }
-            return true;
+            state_.glob.conv = false;
+            for (int iteration = 0; iteration < state_.param.niglob;
+                 ++iteration) {
+                const double residual = state_.post.cl - state_.oper.cltgt;
+                if (std::abs(residual) < state_.param.rtol) {
+                    state_.glob.conv = true;
+                    CheckSurfaceSpeed(state_);
+                    return state_.glob.conv;
+                }
+                CalcForceLin(state_);
+                Sensitivity slope;
+                AlphaSensitivities(state_, slope);
+                if (!std::isfinite(slope.dcl_dalpha) ||
+                    std::abs(slope.dcl_dalpha) < 1e-10)
+                    return false;
+                state_.oper.alpha -=
+                    std::clamp(residual / slope.dcl_dalpha, -2.0, 2.0);
+                BuildGamma(state_, state_.oper.alpha);
+                CalcForce(state_);
+                ValidateResults(state_);
+            }
+            return false;
         }
     } catch (...) {
         state_.glob.conv = false;

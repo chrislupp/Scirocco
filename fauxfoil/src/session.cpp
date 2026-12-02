@@ -1601,6 +1601,17 @@ void Session::OnIteration(const FoilState& state, int iteration) {
          << std::flush;
 }
 
+void Session::ReportSurfaceSpeed() {
+    if (!foil_->IsCompressibilityValid()) {
+        out_ << "\n CPCALC: Local speed too large. "
+                "Compressibility corrections invalid.\n";
+    } else if (foil_->IsSupersonic()) {
+        out_ << "\n Supersonic flow on the surface: peak Mach ="
+             << F(foil_->GetMachMax(), 7, 3)
+             << "\n Shocks are not modeled; treat the result as approximate.\n";
+    }
+}
+
 void Session::SolvePoint(Target target, double value) {
     if (!foil_) {
         out_ << " ***  No airfoil available  ***\n";
@@ -1655,6 +1666,7 @@ void Session::SolvePoint(Target target, double value) {
         FoilState& after = foil_->GetState();
         after.glob.iteration_observer = nullptr;
         after.param.warm_start = true;
+        ReportSurfaceSpeed();
         if (converged)
             bl_initialized_ = true;
         else
@@ -1672,7 +1684,9 @@ void Session::SolvePoint(Target target, double value) {
                  << "      CL =" << F(after.post.cl, 8, 4) << '\n'
                  << "      Cm =" << F(after.post.cm, 8, 4)
                  << "    CDp =" << F(after.post.cdpi, 9, 5) << '\n';
-        if (!converged) out_ << " *** CL target not reached\n";
+        ReportSurfaceSpeed();
+        if (!converged && foil_->IsCompressibilityValid())
+            out_ << " *** CL target not reached\n";
     }
     if (converged && pacc_) AddPolarPoint();
     out_ << std::flush;

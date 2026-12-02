@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -891,4 +892,145 @@ TEST(CfLaminarFloor, ActsOnlyWhereLaminarIsLarger) {
         const ScalarLin4 ref = floored ? GetCf(U, lam) : GetCfBase(U, turb);
         EXPECT_EQ(got.lin, ref.lin);
     }
+}
+
+/* Peak local Mach number on the surface, isentropic from cp_min: it crosses
+ * 1 exactly where cp_min crosses the sonic cp. */
+TEST(Compressibility, PeakMachFollowsSonicCp) {
+    struct Case {
+        double alpha, Re, Ma;
+        bool supersonic;
+    };
+    for (const Case c : {Case{0.0, 1e6, 0.3, false}, Case{2.0, 1e6, 0.5, false},
+                         Case{2.0, 1e6, 0.7, true}, Case{0.0, 0.0, 0.3, false},
+                         Case{2.0, 0.0, 0.7, true}}) {
+        Scirocco foil("0012", 160);
+        foil.SetOper(c.alpha, -1.0, c.Re, c.Ma);
+        ASSERT_TRUE(foil.Solve()) << "alpha " << c.alpha << " Ma " << c.Ma;
+        const FoilState& state = foil.GetState();
+        EXPECT_TRUE(foil.IsCompressibilityValid());
+        EXPECT_EQ(foil.IsSupersonic(), c.supersonic) << "Ma " << c.Ma;
+        EXPECT_EQ(state.post.cp_min < state.param.cps, c.supersonic);
+        EXPECT_EQ(state.post.cp_min, foil.GetCp().minCoeff());
+        EXPECT_GT(foil.GetMachMax(), c.Ma);
+        EXPECT_TRUE(std::isfinite(foil.GetMachMax()));
+        EXPECT_EQ(foil.GetMachMax() > 1.0, c.supersonic);
+
+        /* Inverse: the isentropic cp at mach_max is cp_min. The sonic cp
+         * param.cps is the same relation at Mach 1. */
+        auto isentropic_cp = [&](double M) {
+            const double g = state.param.gam;
+            const double gmi = g - 1.0;
+            return 2.0 / (g * c.Ma * c.Ma) *
+                   (std::pow((1.0 + 0.5 * gmi * c.Ma * c.Ma) /
+                                 (1.0 + 0.5 * gmi * M * M),
+                             g / gmi) -
+                    1.0);
+        };
+        EXPECT_NEAR(isentropic_cp(foil.GetMachMax()), state.post.cp_min, 1e-12);
+        EXPECT_NEAR(isentropic_cp(1.0), state.param.cps, 1e-12);
+    }
+}
+
+/* Past the limit of the Kármán–Tsien correction (cp below vacuum cp) the
+ * coupled equations have several roots: NACA 0012 at Re 1e6, Ma 0.7,
+ * alpha 6 converged to Cl 0.787 from a cold start and 0.842 warm-started
+ * from Ma 0.75. Such a solution is reported as not converged. */
+TEST(Compressibility, PastKarmanTsienLimitFails) {
+    const double Ma = 0.7;
+    for (const double Re : {1e6, 0.0}) {
+        Scirocco foil("0012", 160);
+        foil.SetOper(6.0, -1.0, Re, Ma);
+        EXPECT_FALSE(foil.Solve()) << "Re " << Re;
+        EXPECT_FALSE(foil.IsConverged());
+        EXPECT_FALSE(foil.IsCompressibilityValid());
+        EXPECT_TRUE(foil.IsSupersonic());
+        EXPECT_TRUE(std::isinf(foil.GetMachMax()));
+        EXPECT_LT(foil.GetState().post.cp_min, -2.0 / (1.4 * Ma * Ma));
+        EXPECT_THROW(foil.ComputeSensitivities(), std::runtime_error);
+    }
+}
+
+/* A warm start that lands past the limit is not kept: it falls back to the
+ * cold start, and the invalid solution never seeds a later warm start. */
+TEST(Compressibility, WarmStartPastLimitFails) {
+    Scirocco foil("0012", 160);
+    foil.GetState().param.warm_start = true;
+    foil.SetOper(4.0, -1.0, 1e6, 0.7);
+    ASSERT_TRUE(foil.Solve());
+    foil.SetOper(6.0, -1.0, 1e6, 0.7);
+    EXPECT_FALSE(foil.Solve());
+    EXPECT_FALSE(foil.IsCompressibilityValid());
+
+    /* Back at a valid point: same answer as a new object */
+    foil.SetOper(2.0, -1.0, 1e6, 0.7);
+    ASSERT_TRUE(foil.Solve());
+    Scirocco fresh("0012", 160);
+    fresh.SetOper(2.0, -1.0, 1e6, 0.7);
+    ASSERT_TRUE(fresh.Solve());
+    EXPECT_NEAR(foil.GetCl(), fresh.GetCl(), 1e-8);
+    EXPECT_NEAR(foil.GetCd(), fresh.GetCd(), 1e-9);
+}
+
+/* Incompressible solves report no local Mach number. */
+TEST(Compressibility, IncompressibleHasNoMach) {
+    Scirocco foil("0012", 160);
+    foil.SetOper(12.0, -1.0, 1e6, 0.0);
+    ASSERT_TRUE(foil.Solve());
+    EXPECT_EQ(foil.GetMachMax(), 0.0);
+    EXPECT_FALSE(foil.IsSupersonic());
+    EXPECT_TRUE(foil.IsCompressibilityValid());
+}
+
+/* Lift-target inviscid solves go through the same check. */
+TEST(Compressibility, LiftTargetPastLimitFails) {
+    Scirocco foil("0012", 160);
+    foil.SetOper(0.0, 0.3, 0.0, 0.7);
+    ASSERT_TRUE(foil.Solve());
+    EXPECT_NEAR(foil.GetCl(), 0.3, 1e-8);
+    EXPECT_TRUE(foil.IsSupersonic());
+    EXPECT_TRUE(foil.IsCompressibilityValid());
+
+    foil.SetOper(0.0, 1.0, 0.0, 0.7);
+    EXPECT_FALSE(foil.Solve());
+    EXPECT_FALSE(foil.IsCompressibilityValid());
+}
+
+/* Far past the limit the Kármán–Tsien denominator turns negative at some
+ * nodes, where cp changes sign. */
+TEST(Compressibility, NegativeDenominatorIsInvalid) {
+    Scirocco foil("0012", 160);
+    foil.SetOper(6.0, -1.0, 0.0, 0.9);
+    EXPECT_FALSE(foil.Solve());
+    const FoilState& state = foil.GetState();
+    const double b = state.param.KTb;
+    const double l = state.param.KTl;
+    const VectorXd ue = GetUeInv(state);
+    int negative = 0;
+    for (int i = 0; i < state.foil.N; ++i)
+        if (b + l * (1.0 + b) * 0.5 * (1.0 - ue(i) * ue(i)) <= 0.0) ++negative;
+    EXPECT_GT(negative, 0);
+    EXPECT_FALSE(foil.IsCompressibilityValid());
+    EXPECT_TRUE(std::isinf(foil.GetMachMax()));
+}
+
+/* With verb >= 1 Solve() says why a point is flagged or fails. */
+TEST(Compressibility, VerboseSolveReportsSurfaceSpeed) {
+    Scirocco foil("0012", 160);
+    foil.GetState().param.verb = 1;
+    foil.SetOper(2.0, -1.0, 0.0, 0.7);
+    testing::internal::CaptureStdout();
+    ASSERT_TRUE(foil.Solve());
+    const std::string supersonic = testing::internal::GetCapturedStdout();
+    EXPECT_NE(supersonic.find("locally supersonic flow, peak Mach"),
+              std::string::npos)
+        << supersonic;
+
+    foil.SetOper(6.0, -1.0, 0.0, 0.7);
+    testing::internal::CaptureStdout();
+    EXPECT_FALSE(foil.Solve());
+    const std::string invalid = testing::internal::GetCapturedStdout();
+    EXPECT_NE(invalid.find("past the limit of the Karman-Tsien correction"),
+              std::string::npos)
+        << invalid;
 }

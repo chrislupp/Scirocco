@@ -59,8 +59,10 @@ bool Solve();
 ```
 
 Runs the inviscid solve and, when `Re > 0`, the coupled viscous Newton
-iteration. Returns `false` if it doesn't converge or a lift target can't be
-reached; then the results are not valid. Throws on invalid inputs or
+iteration. Returns `false` if it doesn't converge, a lift target can't be
+reached, or the surface speed is past the limit of the Kármán–Tsien
+correction (see [Compressibility](../concepts/compressibility)); then the
+results are not valid. Throws on invalid inputs or
 non-finite results. In viscous mode a closed trailing edge (thinner than
 1e-6 chord) is an invalid input: `Solve()` throws `std::invalid_argument`.
 
@@ -72,6 +74,9 @@ non-finite results. In viscous mode a closed trailing edge (thinner than
 | `GetCdf()`, `GetCdp()` | Friction and pressure parts of `Cd` |
 | `GetAlpha()` | Angle of attack of the solution, useful in lift-target mode |
 | `IsConverged()` | Same as the last `Solve()` return |
+| `GetMachMax()` | Peak local Mach number on the surface; 0 at Mach 0, infinite past the Kármán–Tsien limit |
+| `IsSupersonic()` | `true` when the surface flow is locally supersonic |
+| `IsCompressibilityValid()` | `false` when the surface speed is past the Kármán–Tsien limit; `Solve()` then returns `false` |
 | `GetCp()` | `VectorXd`, `N`: pressure coefficient at each node |
 | `GetCf()` | `VectorXd`, `N + Nw`: skin friction, airfoil then wake |
 | `GetTheta()` | `VectorXd`, `N + Nw`: momentum thickness |
