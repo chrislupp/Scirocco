@@ -45,8 +45,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   of 200 points (198 with captured transition; 33 without the floor) and
   its Cd is within 0.4% of XFOIL's on average. `vv_polar` takes plain
   coordinates and a `captured` flag.
+- Surface speed checks after every solve: `GetMachMax()` returns the peak
+  local Mach number on the airfoil surface (isentropic from the lowest Cp),
+  `IsSupersonic()` tells whether the flow is locally supersonic (Cp below
+  `param.cps`) and `IsCompressibilityValid()` whether the speed is within
+  the limit of the Karman-Tsien correction. `Post` holds them as `cp_min`,
+  `mach_max`, `supersonic` and `compressibility_valid`. With
+  `param.verb >= 1`, `Solve()` warns about supersonic flow.
+- `fauXFOIL` prints the peak surface Mach number when the flow is locally
+  supersonic, and `CPCALC: Local speed too large. Compressibility
+  corrections invalid.` past the limit of the correction.
 
 ### Changed
+- `Solve()` returns false, in inviscid and viscous mode, when the lowest
+  surface Cp is at or below vacuum Cp, -2/(gamma Ma^2), or the
+  Karman-Tsien denominator is not positive. Such solutions converged
+  before, but have no physical meaning, and near this limit cold and warm
+  starts converged to different ones (NACA 0012, Re = 1e6, Ma = 0.7,
+  alpha = 6 deg: Cl 0.787 cold, 0.842 warm from Ma = 0.75). A warm start
+  that lands there falls back to a cold start, and the Philote analysis
+  discipline reports the point as not converged.
 - Viscous results change slightly because `Param::cf_laminar_floor` is on
   by default: the floor also acts at the first turbulent stations behind a
   laminar separation bubble. Cd moves by 0.02% to 0.2% on average and at

@@ -97,21 +97,23 @@ The fourth argument turns on the Kármán–Tsien compressibility correction:
 for (double mach : {0.0, 0.3, 0.5, 0.6}) {
     foil.SetOper(2.0, -1.0, 3.0e6, mach);
     if (foil.Solve()) {
-        std::printf("Ma = %.1f  Cl = %.4f  Cd = %.5f\n",
-                    mach, foil.GetCl(), foil.GetCd());
+        std::printf("Ma = %.1f  Cl = %.4f  Cd = %.5f  peak Ma = %.2f\n",
+                    mach, foil.GetCl(), foil.GetCd(), foil.GetMachMax());
     }
 }
 ```
 
 ```output
-Ma = 0.0  Cl = 0.4617  Cd = 0.00506
-Ma = 0.3  Cl = 0.4872  Cd = 0.00522
-Ma = 0.5  Cl = 0.5437  Cd = 0.00558
-Ma = 0.6  Cl = 0.5945  Cd = 0.00591
+Ma = 0.0  Cl = 0.4617  Cd = 0.00506  peak Ma = 0.00
+Ma = 0.3  Cl = 0.4872  Cd = 0.00522  peak Ma = 0.41
+Ma = 0.5  Cl = 0.5437  Cd = 0.00558  peak Ma = 0.73
+Ma = 0.6  Cl = 0.5945  Cd = 0.00591  peak Ma = 0.93
 ```
 
-The correction doesn't model shocks. Keep to subsonic flow without strong
-supersonic pockets; see [Compressibility](../concepts/compressibility).
+`GetMachMax()` is the peak local Mach number on the surface. The correction
+doesn't model shocks, so keep it below 1 (`IsSupersonic()` is `false`). Far
+past that, `Solve()` returns `false`; see
+[Compressibility](../concepts/compressibility#supersonic-surface-flow).
 
 ## Read the distributions
 

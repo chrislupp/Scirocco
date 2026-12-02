@@ -52,7 +52,8 @@ for mach in (0.0, 0.2, 0.4, 0.6):
 
 The [Kármán–Tsien correction](../concepts/compressibility) is applied
 inside the server. It doesn't model shocks, so stay below the Mach number at
-which the surface goes sonic.
+which the surface goes sonic. Far past it, where the correction gives a
+pressure below vacuum, the analysis fails as if it had not converged.
 
 <Next items={[
   { to: "/docs/python/geometry", title: "3. Change the shape", body: "Thickness and camber through CST coefficients." },

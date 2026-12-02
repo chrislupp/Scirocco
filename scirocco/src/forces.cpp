@@ -30,7 +30,9 @@
 */
 #include "scirocco/core/forces.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "scirocco/core/boundary_layer.h"
 #include "scirocco/core/inviscid.h"
@@ -53,6 +55,51 @@ double GetCp(double ue, double Vinf, double KTb, double KTl) {
         }
     }
     return cp_inc;
+}
+
+/* Peak local Mach number and validity of the Kármán–Tsien correction on the
+ * airfoil surface. The local Mach number follows from cp through the
+ * isentropic relation, the same relation that defines the sonic cp
+ * param.cps, so mach_max > 1 exactly when cp_min < cps. The correction
+ * breaks down when the surface speed reaches its singularity,
+ * ue/Vinf = 1/sqrt(KTl) (where the cp denominator vanishes), or when cp
+ * drops to vacuum cp, -2/(gam Ma^2), where the pressure is zero. */
+void CheckCompressibility(FoilState& state, const VectorXd& ue, double Vinf) {
+    Post& post = state.post;
+    const Param& param = state.param;
+    const int N = state.foil.N;
+    post.cp_min = N > 0 ? post.cp.head(N).minCoeff() : 0.0;
+    post.mach_max = 0.0;
+    post.supersonic = false;
+    post.compressibility_valid = true;
+    const double Ma = param.Minf;
+    if (!(Ma > 0.0) || !(param.KTl > 0.0)) return;
+
+    bool valid = true;
+    for (int i = 0; i < N; ++i) {
+        const double q2 = (ue(i) / Vinf) * (ue(i) / Vinf);
+        const double cp_inc = 1.0 - q2;
+        const double denom =
+            param.KTb + param.KTl * (1.0 + param.KTb) * 0.5 * cp_inc;
+        if (!(denom > 0.0)) valid = false;
+    }
+    const double gam = param.gam;
+    const double gmi = gam - 1.0;
+    /* p/pinf at cp_min; zero at vacuum cp */
+    const double p_ratio = 1.0 + 0.5 * gam * Ma * Ma * post.cp_min;
+    if (!(p_ratio > 0.0)) valid = false;
+    if (!valid) {
+        post.compressibility_valid = false;
+        post.supersonic = true;
+        post.mach_max = std::numeric_limits<double>::infinity();
+        return;
+    }
+    /* p0/pinf, then M^2 = 2/gmi ((p0/p)^(gmi/gam) - 1) */
+    const double p0_ratio = std::pow(1.0 + 0.5 * gmi * Ma * Ma, gam / gmi);
+    const double m2 =
+        2.0 / gmi * (std::pow(p0_ratio / p_ratio, gmi / gam) - 1.0);
+    post.mach_max = std::sqrt(std::max(m2, 0.0));
+    post.supersonic = post.mach_max > 1.0;
 }
 
 }  // namespace
@@ -83,6 +130,7 @@ void CalcForce(FoilState& state) {
         state.post.cpi(i) =
             GetCp(ueinv(i), Vinf, state.param.KTb, state.param.KTl);
     }
+    CheckCompressibility(state, ue, Vinf);
 
     /* Integrate forces by panel integration */
     double cl = 0.0, cm = 0.0, cdpi = 0.0;

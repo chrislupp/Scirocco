@@ -71,7 +71,9 @@ class Scirocco {
 
     /**
      * @brief Solve the current operating point
-     * @return True if converged with finite outputs; invalid inputs throw
+     * @return True if converged with finite outputs; invalid inputs throw.
+     *         False when the surface speed is past the limit of the
+     *         Kármán–Tsien correction (IsCompressibilityValid() is false)
      */
     bool Solve();
 
@@ -83,6 +85,19 @@ class Scirocco {
     [[nodiscard]] double GetCm() const { return state_.post.cm; }
     [[nodiscard]] double GetAlpha() const { return state_.oper.alpha; }
     [[nodiscard]] bool IsConverged() const { return state_.glob.conv; }
+
+    /* Compressibility checks on the airfoil surface */
+    /** @brief Peak local Mach number on the surface (0 at Ma = 0, infinite
+     *  past the limit of the Kármán–Tsien correction) */
+    [[nodiscard]] double GetMachMax() const { return state_.post.mach_max; }
+    /** @brief True when the surface flow is locally supersonic. The
+     *  Kármán–Tsien correction does not model shocks. */
+    [[nodiscard]] bool IsSupersonic() const { return state_.post.supersonic; }
+    /** @brief False when the surface speed is past the limit of the
+     *  Kármán–Tsien correction; Solve() then returns false */
+    [[nodiscard]] bool IsCompressibilityValid() const {
+        return state_.post.compressibility_valid;
+    }
 
     /* Boundary-layer distributions are empty in inviscid mode. */
     /* Get distributions */

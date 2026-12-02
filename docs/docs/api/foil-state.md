@@ -77,6 +77,10 @@ Scalars:
 | `cdf`, `cdp` | Friction / pressure drag components |
 | `cdpi` | Near-field inviscid pressure drag |
 | `cl_alpha`, `cdpi_alpha` | Linearizations w.r.t. $\alpha$ |
+| `cp_min` | Lowest surface $C_p$ |
+| `mach_max` | Peak local Mach number on the surface, isentropic from `cp_min`; 0 at Mach 0, infinite when `compressibility_valid` is false |
+| `supersonic` | Surface flow is locally supersonic (`cp_min < param.cps`) |
+| `compressibility_valid` | `false` past the limit of the Kármán–Tsien correction (see [Compressibility](../concepts/compressibility)) |
 
 Distributions (`Eigen::VectorXd`):
 

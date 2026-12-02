@@ -49,6 +49,20 @@ struct Post {
     double cdf = 0.0; /**< Skin friction drag coefficient */
     double cdp = 0.0; /**< Pressure drag coefficient */
 
+    /* Compressibility checks on the airfoil surface (set by CalcForce) */
+    double cp_min = 0.0;     /**< Lowest surface cp */
+    double mach_max = 0.0;   /**< Peak local Mach number on the surface,
+                                isentropic from cp_min. 0 at Ma = 0; infinite
+                                when compressibility_valid is false */
+    bool supersonic = false; /**< Surface flow is locally supersonic
+                                (cp below param.cps, mach_max > 1) */
+    bool compressibility_valid = true; /**< False when the Kármán–Tsien
+                                          correction breaks down: the
+                                          surface speed is past the
+                                          correction's singularity or cp
+                                          is at or below vacuum cp,
+                                          -2/(gam Ma^2) */
+
     /* Force partial derivatives w.r.t. panel coordinates (holding ue/gamma
      * fixed) */
     MatrixXd dcl_dx_partial;   /**< [2 x N] */

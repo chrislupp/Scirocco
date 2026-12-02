@@ -115,6 +115,9 @@ class Session {
     bool PolarLocked();
     void ApplyParameters(scirocco::FoilState& state) const;
     void SolvePoint(Target target, double value);
+    /* Warn about supersonic surface flow or a Mach number past the
+       compressibility correction's limit after a solve */
+    void ReportSurfaceSpeed();
     void Sequence(Target target, const std::vector<double>& numbers);
     void OnIteration(const scirocco::FoilState& state, int iteration);
     void PrintMachRe() const;
